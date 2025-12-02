@@ -1,0 +1,62 @@
+import streamlit as st
+import pandas as pd
+from nba_api.stats.endpoints import playergamelog
+import joblib
+
+st.title("NBA Player Prop Predictor (Free Version)")
+
+# Try loading your model if present
+try:
+    model = joblib.load("prop_model.pkl")
+    st.success("Custom model loaded!")
+except:
+    model = None
+    st.warning("No model found. Using built-in fallback.")
+
+player_id = st.text_input("Enter NBA Player ID:", value="201939")  # Curry default
+prop_type = st.selectbox("Prop Type:", ["Points", "Rebounds", "Assists"])
+
+if st.button("Predict"):
+    try:
+        logs = playergamelog.PlayerGameLog(player_id=player_id).get_data_frames()[0]
+
+        # Convert stats
+        logs["PTS"] = logs["PTS"].astype(float)
+        logs["REB"] = logs["REB"].astype(float)
+        logs["AST"] = logs["AST"].astype(float)
+
+        # Sort by date
+        logs = logs.sort_values("GAME_DATE")
+
+        # Rolling stats
+        logs["PTS_roll3"] = logs["PTS"].rolling(3).mean()
+        logs["REB_roll3"] = logs["REB"].rolling(3).mean()
+        logs["AST_roll3"] = logs["AST"].rolling(3).mean()
+
+        # Most recent game row
+        latest = logs.tail(1)
+
+        # Predict using model OR fallback
+        if model:
+            if prop_type == "Points":
+                x = latest[["PTS_roll3"]]
+            elif prop_type == "Rebounds":
+                x = latest[["REB_roll3"]]
+            else:
+                x = latest[["AST_roll3"]]
+
+            pred = float(model.predict(x)[0])
+        else:
+            # simple fallback if no model file
+            pred = latest[prop_type.upper()].values[0]
+
+        st.subheader(f"Predicted {prop_type}: {pred:.2f}")
+
+    except Exception as e:
+        st.error(f"Error: {e}")
+streamlit
+pandas
+scikit-learn
+nba_api
+joblib
+requests
